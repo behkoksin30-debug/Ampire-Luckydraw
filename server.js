@@ -613,6 +613,16 @@ app.post('/api/prizes', requireAdmin, (req, res) => {
   writeJson(PRIZES_FILE, prizes);
   res.json(prize);
 });
+app.post('/api/wheel-finish', requireAdmin, (req, res) => {
+  const prizes = readJson(PRIZES_FILE, []);
+  let moved = 0;
+  prizes.forEach(p => {
+    const g = p.guaranteedQty || 0;
+    if (g > 0) { p.qty = (p.qty || 0) + g; p.guaranteedQty = 0; moved += g; }
+  });
+  writeJson(PRIZES_FILE, prizes);
+  res.json({ ok: true, moved });
+});
 app.delete('/api/prizes/:id', requireAdmin, (req, res) => {
   let prizes = readJson(PRIZES_FILE, []);
   prizes = prizes.filter(p => p.id !== req.params.id);
