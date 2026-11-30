@@ -114,6 +114,26 @@ function writeJson(file, data) {
 function readConfig() { return readJson(CONFIG_FILE, {}); }
 function writeConfig(cfg) { writeJson(CONFIG_FILE, cfg); }
 
+// 一次性迁移：旧数据里「数量」=大抽奖数量，幸运轮盘预留另外加；新规则「数量」=总数量(含轮盘)
+function migratePrizesSplitV2() {
+  try {
+    const prizes = readJson(PRIZES_FILE, []);
+    if (!Array.isArray(prizes) || !prizes.length) return;
+    const draws = readJson(DRAWS_FILE, []);
+    let changed = false;
+    prizes.forEach(p => {
+      if (p.splitV2) return;
+      const wheelDrawn = (Array.isArray(draws) ? draws : []).filter(d => d.prizeId === p.id && d.guaranteed).length;
+      const reserve = p.guaranteedEligible ? ((p.guaranteedQty || 0) + wheelDrawn) : 0;
+      if (reserve > 0) p.qty = Math.max(0, (p.qty || 0) - reserve);
+      p.splitV2 = true;
+      changed = true;
+    });
+    if (changed) writeJson(PRIZES_FILE, prizes);
+  } catch (e) { console.error('prize migration failed', e); }
+}
+migratePrizesSplitV2();
+
 function hashPassword(password, salt) {
   salt = salt || crypto.randomBytes(16).toString('hex');
   const hash = crypto.scryptSync(password, salt, 64).toString('hex');
@@ -588,7 +608,7 @@ app.post('/api/prizes', requireAdmin, (req, res) => {
   const { name, qty, photo, value, guaranteedEligible, guaranteedQty, tier, outsideGift } = req.body || {};
   if (!name || !String(name).trim()) return res.status(400).json({ error: '请输入奖品名称' });
   const prizes = readJson(PRIZES_FILE, []);
-  const prize = { id: genId('PZ-', 6), name: String(name).slice(0, 100), qty: Math.max(0, parseInt(qty, 10) || 0), photo: photo || null, value: value ? String(value).slice(0, 30) : '', guaranteedEligible: !!guaranteedEligible, guaranteedQty: Math.max(0, parseInt(guaranteedQty, 10) || 0), tier: VALID_TIERS.includes(tier) ? tier : '', outsideGift: !!outsideGift, createdAt: Date.now() };
+  const prize = { id: genId('PZ-', 6), name: String(name).slice(0, 100), qty: Math.max(0, parseInt(qty, 10) || 0), photo: photo || null, value: value ? String(value).slice(0, 30) : '', guaranteedEligible: !!guaranteedEligible, guaranteedQty: Math.max(0, parseInt(guaranteedQty, 10) || 0), tier: VALID_TIERS.includes(tier) ? tier : '', outsideGift: !!outsideGift, splitV2: true, createdAt: Date.now() };
   prizes.push(prize);
   writeJson(PRIZES_FILE, prizes);
   res.json(prize);
@@ -604,6 +624,7 @@ app.put('/api/prizes/:id', requireAdmin, (req, res) => {
   const prize = prizes.find(p => p.id === req.params.id);
   if (!prize) return res.status(404).json({ error: '奖品不存在' });
   const { name, qty, photo, value, guaranteedEligible, guaranteedQty, tier, outsideGift } = req.body || {};
+  prize.splitV2 = true;
   if (name && String(name).trim()) prize.name = String(name).slice(0, 100);
   if (qty !== undefined) prize.qty = Math.max(0, parseInt(qty, 10) || 0);
   if (value !== undefined) prize.value = value ? String(value).slice(0, 30) : '';
