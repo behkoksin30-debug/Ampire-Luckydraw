@@ -2380,7 +2380,7 @@
           <div class="prize-card">
             <div style="display:flex;align-items:center;gap:12px;">
               ${p.photo?`<img class="thumb prize-zoom" style="cursor:zoom-in;" data-src="${p.photo}" src="${p.photo}">`:''}
-              <div><div class="pname">${p.tier?`<span class="pill" style="background:var(--gold);color:var(--plum);">${escapeHtml(tierLabel(p.tier))}</span> `:''}${escapeHtml(p.name)}${p.value?` <span style="color:var(--gold);font-weight:700;">· RM${escapeHtml(p.value)}</span>`:''}${p.guaranteedEligible?` <span class="pill win">${t('幸运轮盘','Lucky Wheel')}</span>`:''}${p.outsideGift?` <span class="pill" style="background:#e9e2f3;color:var(--plum);">${t('外买奖品','Outside-bought')}</span>`:''}</div><div class="pqty">${t('大抽奖剩余','Main Draw left')}：${p.qty+drawnOf(p.id,false)} / ${p.qty}${p.guaranteedEligible?` · ${t('幸运轮盘预留剩余','Lucky Wheel reserved left')}：${(p.guaranteedQty||0)+drawnOf(p.id,true)} / ${p.guaranteedQty||0}`:''}</div></div>
+              <div><div class="pname">${p.tier?`<span class="pill" style="background:var(--gold);color:var(--plum);">${escapeHtml(tierLabel(p.tier))}</span> `:''}${escapeHtml(p.name)}${p.value?` <span style="color:var(--gold);font-weight:700;">· RM${escapeHtml(p.value)}</span>`:''}${p.guaranteedEligible?` <span class="pill win">${t('幸运轮盘','Lucky Wheel')}</span>`:''}${p.outsideGift?` <span class="pill" style="background:#e9e2f3;color:var(--plum);">${t('外买奖品','Outside-bought')}</span>`:''}</div><div class="pqty">${t('大抽奖剩余','Main Draw left')}：${(p.qty||0)+(p.guaranteedEligible?(p.guaranteedQty||0):0)} / ${(p.qty||0)+(p.guaranteedEligible?(p.guaranteedQty||0):0)+drawnOf(p.id,false)+drawnOf(p.id,true)}${p.guaranteedEligible?` · ${t('幸运轮盘预留剩余','Lucky Wheel reserved left')}：${p.guaranteedQty||0} / ${(p.guaranteedQty||0)+drawnOf(p.id,true)}`:''}</div></div>
             </div>
             <div style="display:flex;gap:14px;align-items:center;">
               <button class="del-btn" data-edit-prize="${p.id}" style="color:var(--plum);">${t('编辑','Edit')}</button>
@@ -2671,6 +2671,7 @@
           <div class="vw-ctrl"><span>${t('轮盘秒数','Wheel Seconds')}</span>
             <input type="number" id="wheel-duration-input" min="1" max="10" step="0.5" value="${escapeAttr(state.eventConfig.wheelDurationSeconds||state.eventConfig.drawDurationSeconds||5)}">
             <em>${t('秒（1~10）','sec (1–10)')}</em></div>
+          <div class="vw-ctrl"><button type="button" id="wheel-finish-btn" class="vw-prev" style="color:#b3402a;border-color:#b3402a;">${t('幸运轮盘结束','End Lucky Wheel')}</button></div>
           <div class="vw-ctrl"><span>${t('轮盘音效','Wheel Sound')}</span>
             <select id="wheel-sound-input">
               <option value="" ${!state.eventConfig.wheelSoundTheme?'selected':''}>${t('跟随大抽奖','Same as Main Draw')}</option>
@@ -2768,6 +2769,17 @@
         playWinChime(null, 'wheel');
         showToast(t('轮盘音效已保存','Wheel sound saved'));
       }catch(err){ e.target.value = state.eventConfig.wheelSoundTheme||''; showToast(err.message); }
+    };
+    container.querySelector('#wheel-finish-btn').onclick = async ()=>{
+      const left = state.prizes.reduce((n,p)=> n + (p.guaranteedEligible ? (p.guaranteedQty||0) : 0), 0);
+      if(left<=0){ showToast(t('没有留给幸运轮盘的奖品了','No prizes left reserved for Lucky Wheel')); return; }
+      if(!confirm(t(`确定结束幸运轮盘？\n剩下 ${left} 份预留奖品会全部转回普通抽奖，不能撤回。`,`End Lucky Wheel?\nThe ${left} reserved prize(s) will move back to the main draw. This cannot be undone.`))) return;
+      try{
+        const r = await api('/api/wheel-finish', {method:'POST', auth:true});
+        state.prizes = await api('/api/prizes', {auth:true});
+        showToast(t(`幸运轮盘已结束，${r.moved} 份奖品已转回普通抽奖`,`Lucky Wheel ended — ${r.moved} prize(s) moved to main draw`));
+        render();
+      }catch(err){ showToast(err.message); }
     };
     container.querySelector('#wheel-sound-preview').onclick = ()=>{ playWinChime(null, 'wheel'); };
     container.querySelector('#wheel-duration-input').onchange = async (e)=>{
