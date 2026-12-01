@@ -613,16 +613,6 @@ app.post('/api/prizes', requireAdmin, (req, res) => {
   writeJson(PRIZES_FILE, prizes);
   res.json(prize);
 });
-app.post('/api/wheel-finish', requireAdmin, (req, res) => {
-  const prizes = readJson(PRIZES_FILE, []);
-  let moved = 0;
-  prizes.forEach(p => {
-    const g = p.guaranteedQty || 0;
-    if (g > 0) { p.qty = (p.qty || 0) + g; p.guaranteedQty = 0; moved += g; }
-  });
-  writeJson(PRIZES_FILE, prizes);
-  res.json({ ok: true, moved });
-});
 app.delete('/api/prizes/:id', requireAdmin, (req, res) => {
   let prizes = readJson(PRIZES_FILE, []);
   prizes = prizes.filter(p => p.id !== req.params.id);
@@ -646,12 +636,39 @@ app.put('/api/prizes/:id', requireAdmin, (req, res) => {
   writeJson(PRIZES_FILE, prizes);
   res.json(prize);
 });
+// 幸运轮盘没有可抽的贵宾时，自动把预留礼物转回普通抽奖
+function releaseWheelIfDone() {
+  try {
+    const cfg = readConfig();
+    const prizes = readJson(PRIZES_FILE, []);
+    if (!prizes.some(p => (p.guaranteedQty || 0) > 0)) return 0;
+    const threshold = cfg.guaranteedGiftThreshold || 0;
+    const maxWins = cfg.maxWinsPerPerson || 0;
+    let remaining = 0;
+    if (threshold > 0) {
+      const won = new Set(readJson(DRAWS_FILE, []).filter(d => d.guaranteed).map(d => d.entryId));
+      for (const f of fs.readdirSync(ENTRIES_DIR).filter(f => f.endsWith('.json'))) {
+        const en = readJson(path.join(ENTRIES_DIR, f), null);
+        if (!en || won.has(en.id)) continue;
+        if ((parseFloat(en.amount) || 0) < threshold) continue;
+        if (maxWins > 0 && (en.wonPrizes || []).length >= maxWins) continue;
+        remaining++;
+      }
+    }
+    if (remaining > 0) return 0;
+    let moved = 0;
+    prizes.forEach(p => { const g = p.guaranteedQty || 0; if (g > 0) { p.qty = (p.qty || 0) + g; p.guaranteedQty = 0; moved += g; } });
+    if (moved) writeJson(PRIZES_FILE, prizes);
+    return moved;
+  } catch (e) { console.error('release wheel failed', e); return 0; }
+}
 /* ---------------- draws ---------------- */
 app.get('/api/draws', requireAdmin, (req, res) => {
   res.json(readJson(DRAWS_FILE, []));
 });
 app.post('/api/draws', requireAdmin, (req, res) => {
   const { prizeId, entryId, guaranteed } = req.body || {};
+  if (!guaranteed) releaseWheelIfDone();
   const cfg = readConfig();
   const prizes = readJson(PRIZES_FILE, []);
   const prize = prizes.find(p => p.id === prizeId);
@@ -718,6 +735,7 @@ app.post('/api/draws', requireAdmin, (req, res) => {
   entry.wonPrizes.push(prize.name);
   fs.writeFileSync(entryFile, JSON.stringify(entry));
 
+  if (guaranteed) releaseWheelIfDone();
   res.json(draw);
 });
 app.delete('/api/draws/:id', requireAdmin, (req, res) => {
