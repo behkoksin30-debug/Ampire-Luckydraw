@@ -897,6 +897,7 @@ app.post('/api/archives/:id/restore', requireAdmin, (req, res) => {
   writeJson(PRIZES_FILE, archivedPrizes);
   const archivedDraws = readJson(path.join(archiveDir, 'draws.json'), []);
   writeJson(DRAWS_FILE, archivedDraws);
+  migratePrizesSplitV2();
 
   const archivedConfig = readJson(path.join(archiveDir, 'config.json'), defaultConfig());
   const currentCfg = readConfig();
