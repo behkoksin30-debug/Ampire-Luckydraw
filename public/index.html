@@ -341,6 +341,7 @@
     posterVideoUploading: false,
     ddFilters: [],
     pdpaFilter: 'all',
+    wheelFilter: 'all',
     ddMenuOpen: false, prizeMenuOpen: false, fsPrizeMenu: false,
     showAddEntryForm: false,
     newEntryForm: { name:'', contact:'', ddName:'', customerName:'', orderId:'', orderDate:'', amount:'', photo:null, original:null, pdpa:false }, neOcrBusy:false,
@@ -2030,6 +2031,7 @@
         if(state.pdpaFilter==='yes' && !en.pdpaConsent) return false;
         if(state.pdpaFilter==='no' && en.pdpaConsent) return false;
       }
+      if(state.wheelFilter==='eligible' && wheelCategory(en)==='notEligible') return false;
       if(!q) return true;
       return en.name.toLowerCase().includes(q) || en.orderId.toLowerCase().includes(q) || en.contact.toLowerCase().includes(q) || en.id.toLowerCase().includes(q)
         || (en.ddName||'').toLowerCase().includes(q) || (en.customerName||'').toLowerCase().includes(q);
@@ -2079,6 +2081,10 @@
             <option value="yes" ${state.pdpaFilter==='yes'?'selected':''}>${t('只看已同意','Agreed only')}</option>
             <option value="no" ${state.pdpaFilter==='no'?'selected':''}>${t('只看没同意','Not agreed only')}</option>
           </select>`:''}
+          <select id="wheel-filter" style="padding:9px 12px;border:1.5px solid var(--line);border-radius:8px;font-size:14px;background:#fff;">
+            <option value="all" ${state.wheelFilter==='all'?'selected':''}>${t('幸运轮盘：全部','Lucky Wheel: All')}</option>
+            <option value="eligible" ${state.wheelFilter==='eligible'?'selected':''}>${t('符合幸运轮盘','Lucky Wheel eligible')}</option>
+          </select>
           <button class="small-btn ghost" id="export-btn">${t('导出 CSV','Export CSV')}</button>
           <button class="small-btn danger" id="delete-all-btn">${t('全部删除','Delete All')}</button>
         </div>
@@ -2172,6 +2178,8 @@
     });
     const pdpaSel = container.querySelector('#pdpa-filter');
     if(pdpaSel) pdpaSel.onchange = e=>{ state.pdpaFilter = e.target.value; renderAdminEntriesTab(container); };
+    const wheelSel = container.querySelector('#wheel-filter');
+    if(wheelSel) wheelSel.onchange = e=>{ state.wheelFilter = e.target.value; renderAdminEntriesTab(container); };
     container.querySelector('#export-btn').onclick = exportCsv;
     container.querySelector('#delete-all-btn').onclick = deleteAllEntries;
     container.querySelector('#toggle-total-amount-btn').onclick = ()=>{ state.showTotalAmount = !state.showTotalAmount; renderAdminEntriesTab(container); };
@@ -2440,6 +2448,12 @@
     });
   }
 
+  function wheelCategory(en){
+    const threshold = state.eventConfig.guaranteedGiftThreshold || 0;
+    if(threshold<=0 || (parseFloat(en.amount)||0) < threshold) return 'notEligible';
+    if(state.draws.some(d=>d.guaranteed && d.entryId===en.id)) return 'used';
+    return wheelStatusFor(en).count>0 ? 'ready' : 'capped';
+  }
   function wheelStatusFor(en){
     const threshold = state.eventConfig.guaranteedGiftThreshold || 0;
     if(threshold<=0 || (parseFloat(en.amount)||0) < threshold){
