@@ -2027,6 +2027,27 @@
   }
 
   function ddKey(en){ return (en.ddName||'').trim().toLowerCase(); }
+  // 容许差一个字母（打错/少打/多打）；较短的名字至少5个字母；也比对「短名字是否出现在长名字里（差一个字母）」
+  function ddFuzzyMatch(a,b){
+    if(a.length>b.length){ const t=a; a=b; b=t; }
+    if(a.length<5) return false;
+    if(b.length-a.length>12) return false;
+    const m=a.length;
+    // 近似子串：a 在 b 中出现，允许 1 个错误（编辑距离<=1）
+    for(let st=0; st<=b.length; st++){
+      for(let len=Math.max(0,m-1); len<=m+1 && st+len<=b.length; len++){
+        if(ddEdit1(a, b.substr(st,len))) return true;
+      }
+    }
+    return false;
+  }
+  function ddEdit1(x,y){
+    if(x===y) return true;
+    const lx=x.length, ly=y.length; if(Math.abs(lx-ly)>1) return false;
+    let i=0; while(i<lx && i<ly && x[i]===y[i]) i++;
+    if(lx===ly) return x.slice(i+1)===y.slice(i+1);
+    return lx>ly ? x.slice(i+1)===y.slice(i) : x.slice(i)===y.slice(i+1);
+  }
   // 把写法相近的 DD 名字排在一起（忽略大小写/空格/符号；一个包含另一个且至少4个字母也算相近）
   function groupDdOptions(opts){
     const norm = o => (o.label||'').toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
@@ -2034,7 +2055,7 @@
     const find = i => par[i]===i ? i : (par[i]=find(par[i]));
     for(let i=0;i<opts.length;i++) for(let j=i+1;j<opts.length;j++){
       const a=ns[i], b=ns[j]; if(!a||!b) continue;
-      if(a===b || (Math.min(a.length,b.length)>=4 && (a.includes(b)||b.includes(a)))) par[find(j)] = find(i);
+      if(a===b || (Math.min(a.length,b.length)>=4 && (a.includes(b)||b.includes(a))) || ddFuzzyMatch(a,b)) par[find(j)] = find(i);
     }
     const groups = new Map();
     opts.forEach((o,i)=>{ const r=find(i); if(!groups.has(r)) groups.set(r,[]); groups.get(r).push(o); });
