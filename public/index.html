@@ -2027,6 +2027,23 @@
   }
 
   function ddKey(en){ return (en.ddName||'').trim().toLowerCase(); }
+  // 把写法相近的 DD 名字排在一起（忽略大小写/空格/符号；一个包含另一个且至少4个字母也算相近）
+  function groupDdOptions(opts){
+    const norm = o => (o.label||'').toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
+    const ns = opts.map(norm), par = opts.map((_,i)=>i);
+    const find = i => par[i]===i ? i : (par[i]=find(par[i]));
+    for(let i=0;i<opts.length;i++) for(let j=i+1;j<opts.length;j++){
+      const a=ns[i], b=ns[j]; if(!a||!b) continue;
+      if(a===b || (Math.min(a.length,b.length)>=4 && (a.includes(b)||b.includes(a)))) par[find(j)] = find(i);
+    }
+    const groups = new Map();
+    opts.forEach((o,i)=>{ const r=find(i); if(!groups.has(r)) groups.set(r,[]); groups.get(r).push(o); });
+    const arr = [...groups.values()].map(g=>{ g.sort((a,b)=> b.count-a.count || a.label.localeCompare(b.label)); return {items:g, total:g.reduce((n,o)=>n+o.count,0)}; });
+    arr.sort((a,b)=> b.total-a.total || a.items[0].label.localeCompare(b.items[0].label));
+    const out = [];
+    arr.forEach((g,gi)=> g.items.forEach((o,k)=> out.push({...o, groupStart: gi>0 && k===0})));
+    return out;
+  }
   function ddOptions(){
     const map = new Map();
     state.entries.forEach(en=>{
@@ -2034,7 +2051,7 @@
       if(!map.has(k)) map.set(k, {key:k, label:(en.ddName||'').trim(), count:0});
       map.get(k).count++;
     });
-    return Array.from(map.values()).sort((a,b)=> b.count-a.count || a.label.localeCompare(b.label));
+    return groupDdOptions(Array.from(map.values()));
   }
   function entriesFiltered(){
     const q = state.search.trim().toLowerCase();
@@ -2051,6 +2068,7 @@
     });
   }
   function renderAdminEntriesTab(container){
+    const oldDdPanel = container.querySelector('#dd-panel'); const keepDdScroll = oldDdPanel ? oldDdPanel.scrollTop : 0;
     const q = state.search.trim().toLowerCase();
     const ddOpts = ddOptions();
     state.ddFilters = state.ddFilters.filter(k=>ddOpts.some(o=>o.key===k));
@@ -2078,9 +2096,9 @@
         <div id="dd-filter-wrap" style="position:relative;">
           <button type="button" id="dd-filter-btn" class="small-btn ghost" style="min-width:150px;max-width:240px;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:11px 12px;"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(ddLabelText)}</span><span>▾</span></button>
           ${state.ddMenuOpen?`
-          <div style="position:absolute;right:0;top:calc(100% + 6px);z-index:30;min-width:220px;max-height:280px;overflow:auto;background:var(--paper,#fff);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 28px rgba(62,22,56,.18);padding:6px;">
+          <div id="dd-panel" style="position:absolute;right:0;top:calc(100% + 6px);z-index:30;min-width:220px;max-height:280px;overflow:auto;background:var(--paper,#fff);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 28px rgba(62,22,56,.18);padding:6px;">
             ${ddOpts.length===0?`<div style="padding:10px;font-size:13px;color:var(--ink-soft);">${t('还没有 DD 名字','No DD names yet')}</div>`:ddOpts.map(o=>`
-              <label style="display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:6px;cursor:pointer;font-size:14px;white-space:nowrap;">
+              <label style="display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:6px;cursor:pointer;font-size:14px;white-space:nowrap;${o.groupStart?'border-top:1px solid var(--line);margin-top:4px;padding-top:12px;':''}">
                 <input type="checkbox" class="dd-chk" data-key="${escapeAttr(o.key)}" ${state.ddFilters.includes(o.key)?'checked':''} style="width:16px;height:16px;margin:0;accent-color:var(--plum);flex-shrink:0;">
                 <span>${escapeHtml(o.label)}（${o.count}）</span>
               </label>`).join('')}
@@ -2196,6 +2214,7 @@
     container.querySelector('#export-btn').onclick = exportCsv;
     container.querySelector('#delete-all-btn').onclick = deleteAllEntries;
     container.querySelector('#toggle-total-amount-btn').onclick = ()=>{ state.showTotalAmount = !state.showTotalAmount; renderAdminEntriesTab(container); };
+    { const pn = container.querySelector('#dd-panel'); if(pn) pn.scrollTop = keepDdScroll; }
     container.querySelector('#dd-filter-btn').onclick = ()=>{ state.ddMenuOpen = !state.ddMenuOpen; renderAdminEntriesTab(container); };
     container.querySelectorAll('.dd-chk').forEach(cb=>{
       cb.onchange = ()=>{
@@ -2922,7 +2941,7 @@
     const q = (state.historySearch||'').trim().toLowerCase();
     const ddMap = new Map();
     state.draws.forEach(d=>{ const n=(d.winnerDdName||'').trim(); if(!n) return; const k=n.toLowerCase(); if(!ddMap.has(k)) ddMap.set(k,{key:k,label:n,count:0}); ddMap.get(k).count++; });
-    const ddOpts = [...ddMap.values()].sort((a,b)=> b.count-a.count || a.label.localeCompare(b.label));
+    const ddOpts = groupDdOptions([...ddMap.values()]);
     state.historyDds = (state.historyDds||[]).filter(k=>ddMap.has(k));
     const selDds = state.historyDds;
     const ddLabelText = (()=>{ if(!selDds.length) return t('全部 DD','All DD'); const labels = ddOpts.filter(o=>selDds.includes(o.key)).map(o=>o.label); const joined = labels.join('、'); return joined.length<=18 ? joined : t('已选 '+labels.length+' 个 DD','Selected '+labels.length+' DD'); })();
@@ -2942,7 +2961,7 @@
           ${state.historyDdOpen?`
           <div id="history-dd-panel" style="position:fixed;z-index:60;top:0;left:0;min-width:220px;max-height:280px;overflow:auto;background:var(--paper,#fff);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 28px rgba(62,22,56,.18);padding:6px;">
             ${ddOpts.map(o=>`
-              <label style="display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:6px;cursor:pointer;font-size:14px;white-space:nowrap;">
+              <label style="display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:6px;cursor:pointer;font-size:14px;white-space:nowrap;${o.groupStart?'border-top:1px solid var(--line);margin-top:4px;padding-top:12px;':''}">
                 <input type="checkbox" data-ddkey="${escapeAttr(o.key)}" ${selDds.includes(o.key)?'checked':''} style="width:16px;height:16px;margin:0;accent-color:var(--plum);flex-shrink:0;">
                 <span>${escapeHtml(o.label)}（${o.count}）</span>
               </label>`).join('')}
