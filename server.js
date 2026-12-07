@@ -198,6 +198,7 @@ app.get('/api/config', (req, res) => {
     conversionRate: cfg.conversionRate || 100,
     tiers: cfg.tiers || [],
     maxWinsPerPerson: cfg.maxWinsPerPerson || 0,
+    wheelNotCounted: !!cfg.wheelNotCounted,
     guaranteedGiftThreshold: cfg.guaranteedGiftThreshold || 0,
     maxTicketsPerPerson: cfg.maxTicketsPerPerson || 0,
     registrationOpen: cfg.registrationOpen !== false,
@@ -234,6 +235,7 @@ app.put('/api/config', requireAdmin, (req, res) => {
       .filter(t => !isNaN(t.threshold) && t.threshold > 0 && !isNaN(t.bonus) && t.bonus >= 0)
       .sort((a, b) => a.threshold - b.threshold);
   }
+  if (req.body.wheelNotCounted !== undefined) cfg.wheelNotCounted = !!req.body.wheelNotCounted;
   if (req.body.maxWinsPerPerson !== undefined) {
     const m = parseInt(req.body.maxWinsPerPerson, 10);
     cfg.maxWinsPerPerson = (!isNaN(m) && m >= 0) ? m : (cfg.maxWinsPerPerson || 0);
@@ -643,7 +645,7 @@ function releaseWheelIfDone() {
     const prizes = readJson(PRIZES_FILE, []);
     if (!prizes.some(p => (p.guaranteedQty || 0) > 0)) return 0;
     const threshold = cfg.guaranteedGiftThreshold || 0;
-    const maxWins = cfg.maxWinsPerPerson || 0;
+    const maxWins = cfg.wheelNotCounted ? 0 : (cfg.maxWinsPerPerson || 0);
     let remaining = 0;
     if (threshold > 0) {
       const won = new Set(readJson(DRAWS_FILE, []).filter(d => d.guaranteed).map(d => d.entryId));
@@ -687,16 +689,21 @@ app.post('/api/draws', requireAdmin, (req, res) => {
     const k = String((e && e.customerName) || '').trim().toLowerCase().replace(/\s+/g, ' ');
     return (k && k !== '—' && k !== '-') ? k : '';
   };
-  let currentWins = (entry.wonPrizes || []).length;
+  // 「幸运轮盘不计入中奖次数」开启时：轮盘中奖不占名额，轮盘本身也不受上限限制
+  const wheelFree = !!cfg.wheelNotCounted;
+  const wheelWinsByEntry = {};
+  if (wheelFree) readJson(DRAWS_FILE, []).forEach(d => { if (d.guaranteed) wheelWinsByEntry[d.entryId] = (wheelWinsByEntry[d.entryId] || 0) + 1; });
+  const countWins = (e) => (e.wonPrizes || []).length - (wheelFree ? (wheelWinsByEntry[e.id] || 0) : 0);
+  let currentWins = countWins(entry);
   const myKey = custKey(entry);
   if (myKey) {
     currentWins = 0;
     for (const f of fs.readdirSync(ENTRIES_DIR).filter(f => f.endsWith('.json'))) {
       const other = readJson(path.join(ENTRIES_DIR, f), null);
-      if (other && custKey(other) === myKey) currentWins += (other.wonPrizes || []).length;
+      if (other && custKey(other) === myKey) currentWins += countWins(other);
     }
   }
-  if (maxWins > 0 && currentWins >= maxWins) {
+  if (maxWins > 0 && currentWins >= maxWins && !(wheelFree && guaranteed)) {
     return res.status(400).json({ error: '该顾客已达到最多中奖次数上限' });
   }
   if (guaranteed) {
