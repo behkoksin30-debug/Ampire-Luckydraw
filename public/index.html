@@ -450,6 +450,19 @@
       render();
     }catch(e){ showToast(e.message); }
   }
+  async function renameArchive(id){
+    const cur = (state.archives||[]).find(a=>a.id===id);
+    const name = prompt(t('输入新的存档标题','Enter a new archive title'), cur ? cur.label : '');
+    if(name===null) return;
+    if(!name.trim()){ showToast(t('标题不能为空','Title cannot be empty')); return; }
+    try{
+      await api('/api/archives/'+id, {method:'PUT', auth:true, body:{label:name.trim()}});
+      if(state.archiveDetail && state.archiveDetail.meta.id===id) state.archiveDetail.meta.label = name.trim();
+      await loadArchives();
+      showToast(t('标题已修改','Title updated'));
+      render();
+    }catch(e){ showToast(e.message); }
+  }
   async function deleteArchive(id){
     if(!confirm(t('确定要永久删除这份存档吗？此操作无法撤销。','Permanently delete this archive? This cannot be undone.'))) return;
     try{
@@ -3067,6 +3080,7 @@
             <div class="pqty">${new Date(a.updatedAt||a.createdAt).toLocaleString()} · ${a.entryCount} ${t('位登记','entries')} · ${a.drawCount} ${t('笔中奖','wins')}</div>
           </div>
           <div style="display:flex;gap:10px;">
+            <button class="small-btn ghost" data-rename-archive="${a.id}">${t('改名','Rename')}</button>
             <button class="small-btn ghost" data-view-archive="${a.id}">${t('查看','View')}</button>
             ${a.isActive?'':`<button class="small-btn" data-restore-archive="${a.id}">${t('使用','Use')}</button>`}
             <button class="small-btn danger" data-delete-archive="${a.id}">${t('删除','Delete')}</button>
@@ -3074,6 +3088,7 @@
         </div>
       `).join('')}
     `;
+    container.querySelectorAll('[data-rename-archive]').forEach(btn=>{ btn.onclick = ()=> renameArchive(btn.getAttribute('data-rename-archive')); });
     container.querySelectorAll('[data-view-archive]').forEach(btn=>{ btn.onclick = ()=> viewArchive(btn.getAttribute('data-view-archive')); });
     container.querySelectorAll('[data-restore-archive]').forEach(btn=>{ btn.onclick = ()=> restoreArchive(btn.getAttribute('data-restore-archive')); });
     container.querySelectorAll('[data-delete-archive]').forEach(btn=>{ btn.onclick = ()=> deleteArchive(btn.getAttribute('data-delete-archive')); });
