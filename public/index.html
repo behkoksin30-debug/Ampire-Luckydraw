@@ -328,7 +328,7 @@
     formErrors: {},
     ocrBusy: false, ocrText: '', ocrStatusText: '',
     search: '',
-    historySearch: '', historySort: 'time', historyDds: [], historyDdOpen: false,
+    historySearch: '', historySort: 'time', historyType: 'all', historyDds: [], historyDdOpen: false,
     showTotalAmount: true,
     prizeSortMode: 'value_asc', prizeFilter: 'all',
     editingEntryId: null,
@@ -832,6 +832,8 @@
     const dds = state.historyDds || [];
     const list = state.draws.filter(d=>{
       if(dds.length && !dds.includes((d.winnerDdName||'').trim().toLowerCase())) return false;
+      if(state.historyType==='wheel' && !d.guaranteed) return false;
+      if(state.historyType==='main' && d.guaranteed) return false;
       if(!q) return true;
       return d.winnerName.toLowerCase().includes(q) || d.prizeName.toLowerCase().includes(q)
         || d.winnerOrderId.toLowerCase().includes(q) || d.winnerContact.toLowerCase().includes(q)
@@ -3015,6 +3017,11 @@
       <div class="toolbar" style="gap:12px;">
         <div style="font-size:13.5px;color:var(--ink-soft);white-space:nowrap;">${t('共','Total:')} ${state.draws.length} ${t('笔中奖记录','draw records')} ${isFiltered?`· ${t('筛选出','Filtered:')} ${filtered.length}`:''}</div>
         <input class="searchbar" id="history-search-input" placeholder="${t('按姓名 / 奖品 / 订单号 / 联系方式搜索','Search by name / prize / order ID / contact')}" value="${escapeAttr(state.historySearch||'')}" style="flex:1;min-width:180px;margin-bottom:0;">
+        <select id="history-type-select" style="padding:10px 12px;border:1.5px solid var(--line);border-radius:8px;font-size:14px;background:#fff;height:42px;">
+          <option value="all" ${state.historyType==='all'?'selected':''}>${t('幸运轮盘：全部','Lucky Wheel: All')}</option>
+          <option value="wheel" ${state.historyType==='wheel'?'selected':''}>${t('只看幸运轮盘','Lucky Wheel only')}</option>
+          <option value="main" ${state.historyType==='main'?'selected':''}>${t('只看大抽奖','Main Draw only')}</option>
+        </select>
         <select id="history-sort-select" style="padding:10px 12px;border:1.5px solid var(--line);border-radius:8px;font-size:14px;background:#fff;height:42px;">
           <option value="time" ${state.historySort!=='dd'?'selected':''}>${t('排序：按时间','Sort: by time')}</option>
           <option value="dd" ${state.historySort==='dd'?'selected':''}>${t('排序：DD 分组','Sort: group by DD')}</option>
@@ -3077,6 +3084,8 @@
     { const pn = container.querySelector('#history-dd-panel'); if(pn) pn.scrollTop = keepScroll; }
     if(state.historyDdOpen){ window.onresize = placeDdPanel; window.onscroll = placeDdPanel; }
     const sortSel = container.querySelector('#history-sort-select');
+    const typeSel = container.querySelector('#history-type-select');
+    if(typeSel) typeSel.onchange = e=>{ state.historyType = e.target.value; renderAdminHistoryTab(container); };
     if(sortSel) sortSel.onchange = e=>{ state.historySort = e.target.value; renderAdminHistoryTab(container); };
     const ddBtn = container.querySelector('#history-dd-btn');
     if(ddBtn) ddBtn.onclick = e=>{ e.stopPropagation(); state.historyDdOpen = !state.historyDdOpen; renderAdminHistoryTab(container); };
