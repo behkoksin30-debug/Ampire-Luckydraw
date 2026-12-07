@@ -299,6 +299,10 @@
   .hint-toggle summary::-webkit-details-marker{display:none;}
   .hint-toggle summary::marker{content:'';}
   .hint-toggle[open] summary{background:var(--gold);color:var(--plum);}
+  .hint-speak{border:none;background:none;cursor:pointer;font-size:14px;padding:0 4px;vertical-align:middle;opacity:.75;}
+  .hint-speak:hover{opacity:1;}
+  .hint-speak.speaking{opacity:1;animation:hsp 1s ease-in-out infinite;}
+  @keyframes hsp{50%{transform:scale(1.25);}}
   .hint-toggle .hint-text{display:block;font-size:11.5px;color:var(--ink-soft);font-weight:400;margin-top:6px;background:#fdf1e0;border:1px solid var(--gold-light);border-radius:6px;padding:7px 10px;line-height:1.5;}
 </style>
 </head>
@@ -1627,7 +1631,28 @@
   /* ---------------- render helpers ---------------- */
   function el(html){ const d=document.createElement('div'); d.innerHTML=html; return d.firstElementChild; }
   function t(zh, en){ return state.adminLang==='en' ? en : zh; }
-  function hintIcon(text){ return `<details class="hint-toggle"><summary>i</summary><div class="hint-text">${text}</div></details>`; }
+  function hintIcon(text){ return `<details class="hint-toggle"><summary>i</summary><div class="hint-text"><span class="hint-body">${text}</span> <button type="button" class="hint-speak" title="${t('语音讲解','Read aloud')}" aria-label="${t('语音讲解','Read aloud')}">🔊</button></div></details>`; }
+  // 语音讲解：用浏览器自带朗读，语言跟着后台语言
+  function speakHint(btn){
+    if(!('speechSynthesis' in window)){ showToast(t('这个浏览器不支持语音朗读','Speech is not supported in this browser')); return; }
+    const synth = window.speechSynthesis;
+    const wasPlaying = btn.classList.contains('speaking');
+    synth.cancel();
+    document.querySelectorAll('.hint-speak.speaking').forEach(b=>b.classList.remove('speaking'));
+    if(wasPlaying) return;
+    const body = btn.parentElement.querySelector('.hint-body');
+    const text = (body ? body.textContent : '').trim(); if(!text) return;
+    const lang = state.adminLang==='en' ? 'en-US' : 'zh-CN';
+    const u = new SpeechSynthesisUtterance(text); u.lang = lang; u.rate = 1;
+    const voices = synth.getVoices();
+    const v = voices.find(x=>x.lang===lang) || voices.find(x=>x.lang && x.lang.toLowerCase().startsWith(lang.slice(0,2)));
+    if(v) u.voice = v;
+    else if(lang==='zh-CN') showToast(t('这台设备没有中文语音，可能念不出来','No Chinese voice on this device'));
+    u.onend = u.onerror = ()=> btn.classList.remove('speaking');
+    btn.classList.add('speaking');
+    synth.speak(u);
+  }
+  document.addEventListener('click', (e)=>{ const b = e.target.closest && e.target.closest('.hint-speak'); if(b){ e.preventDefault(); e.stopPropagation(); speakHint(b); } }, true);
   function escapeHtml(s){ return String(s==null?'':s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
   function escapeAttr(s){ return escapeHtml(s); }
 
