@@ -917,6 +917,16 @@ function rimraf(dir) {
   });
   fs.rmdirSync(dir);
 }
+app.put('/api/archives/:id', requireAdmin, (req, res) => {
+  const metaFile = path.join(ARCHIVES_DIR, path.basename(req.params.id), 'meta.json');
+  const meta = readJson(metaFile, null);
+  if (!meta) return res.status(404).json({ error: '存档不存在' });
+  const label = String((req.body && req.body.label) || '').trim().slice(0, 120);
+  if (!label) return res.status(400).json({ error: '标题不能为空' });
+  meta.label = label;
+  writeJson(metaFile, meta);
+  res.json(meta);
+});
 app.delete('/api/archives/:id', requireAdmin, (req, res) => {
   const archiveDir = path.join(ARCHIVES_DIR, req.params.id);
   const meta = readJson(path.join(archiveDir, 'meta.json'), null);
