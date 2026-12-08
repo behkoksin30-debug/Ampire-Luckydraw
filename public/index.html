@@ -3173,6 +3173,7 @@
           </div>
           <div style="display:flex;gap:10px;">
             <button class="small-btn ghost" data-rename-archive="${a.id}">${t('改名','Rename')}</button>
+            <button class="small-btn ghost" data-template-archive="${a.id}">${t('复制设置','Copy setup')}</button>
             <button class="small-btn ghost" data-view-archive="${a.id}">${t('查看','View')}</button>
             ${a.isActive?'':`<button class="small-btn" data-restore-archive="${a.id}">${t('使用','Use')}</button>`}
             <button class="small-btn danger" data-delete-archive="${a.id}">${t('删除','Delete')}</button>
@@ -3180,6 +3181,11 @@
         </div>
       `).join('')}
     `;
+    container.querySelectorAll('[data-template-archive]').forEach(btn=>{ btn.onclick = async ()=>{
+      if(!confirm(t('复制这份存档的奖品和活动设置，成为一份新的「模板」存档？\n（不含参与名单和中奖记录，奖品数量会恢复成原来的总数量）','Copy prizes and settings of this archive into a new template archive?\n(No entries or winners; prize quantities are restored to their original totals)'))) return;
+      try{ await api('/api/archives/'+btn.getAttribute('data-template-archive')+'/template', {method:'POST', auth:true}); await loadArchives(); showToast(t('已复制成模板存档','Template archive created')); render(); }
+      catch(e){ showToast(e.message); }
+    }; });
     container.querySelectorAll('[data-rename-archive]').forEach(btn=>{ btn.onclick = ()=> renameArchive(btn.getAttribute('data-rename-archive')); });
     container.querySelectorAll('[data-view-archive]').forEach(btn=>{ btn.onclick = ()=> viewArchive(btn.getAttribute('data-view-archive')); });
     container.querySelectorAll('[data-restore-archive]').forEach(btn=>{ btn.onclick = ()=> restoreArchive(btn.getAttribute('data-restore-archive')); });
