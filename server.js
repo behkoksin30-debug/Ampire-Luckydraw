@@ -924,6 +924,33 @@ function rimraf(dir) {
   });
   fs.rmdirSync(dir);
 }
+// 复制设置：只带奖品和活动设置（奖品数量恢复成原来的总数量），不带名单和中奖记录
+app.post('/api/archives/:id/template', requireAdmin, (req, res) => {
+  const srcId = path.basename(req.params.id);
+  const srcDir = path.join(ARCHIVES_DIR, srcId);
+  const srcMeta = readJson(path.join(srcDir, 'meta.json'), null);
+  if (!srcMeta) return res.status(404).json({ error: '存档不存在' });
+  const isActive = readActiveArchiveId() === srcId;
+  const prizes = isActive ? readJson(PRIZES_FILE, []) : readJson(path.join(srcDir, 'prizes.json'), []);
+  const draws = isActive ? readJson(DRAWS_FILE, []) : readJson(path.join(srcDir, 'draws.json'), []);
+  const cfg = isActive ? readConfig() : readJson(path.join(srcDir, 'config.json'), {});
+  const mainDrawn = {}, wheelDrawn = {};
+  draws.forEach(d => { const m = d.guaranteed ? wheelDrawn : mainDrawn; m[d.prizeId] = (m[d.prizeId] || 0) + 1; });
+  const tplPrizes = prizes.map(p => ({
+    ...p,
+    qty: (p.qty || 0) + (mainDrawn[p.id] || 0),
+    guaranteedQty: p.guaranteedEligible ? (p.guaranteedQty || 0) + (wheelDrawn[p.id] || 0) : 0
+  }));
+  const id = genId('AR-', 8);
+  const dir = path.join(ARCHIVES_DIR, id);
+  fs.mkdirSync(path.join(dir, 'entries'), { recursive: true });
+  writeJson(path.join(dir, 'prizes.json'), tplPrizes);
+  writeJson(path.join(dir, 'draws.json'), []);
+  writeJson(path.join(dir, 'config.json'), cfg);
+  const meta = { id, label: (srcMeta.label || '存档') + '（模板）', createdAt: Date.now(), updatedAt: Date.now(), entryCount: 0, drawCount: 0, title: cfg.title || '' };
+  writeJson(path.join(dir, 'meta.json'), meta);
+  res.json(meta);
+});
 app.put('/api/archives/:id', requireAdmin, (req, res) => {
   const metaFile = path.join(ARCHIVES_DIR, path.basename(req.params.id), 'meta.json');
   const meta = readJson(metaFile, null);
